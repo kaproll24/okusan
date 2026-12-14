@@ -33,12 +33,11 @@ final class WordView: UIView {
     private func setup() {
         for l in [leftLabel, centerLabel, rightLabel] {
             l.translatesAutoresizingMaskIntoConstraints = false
-            l.textColor = .white
             l.font = Appearance.font(size: baseSize)
             addSubview(l)
         }
-        centerLabel.textColor = Theme.accent
         leftLabel.textAlignment = .right
+        applyColors()
 
         centerXConstraint = centerLabel.centerXAnchor.constraint(equalTo: centerXAnchor)
         NSLayoutConstraint.activate([
@@ -73,8 +72,15 @@ final class WordView: UIView {
         return (s as NSString).size(withAttributes: [.font: Appearance.font(size: size)]).width
     }
 
-    /// Yazı tipi / boyut ayarı değişince aynı kelimeyi yeniden çiz
+    private func applyColors() {
+        leftLabel.textColor = ReadingTheme.text
+        rightLabel.textColor = ReadingTheme.text
+        centerLabel.textColor = ReadingTheme.highlight
+    }
+
+    /// Yazı tipi / boyut / renk ayarı değişince aynı kelimeyi yeniden çiz
     func refresh() {
+        applyColors()
         if !current.isEmpty { show(current) }
     }
 

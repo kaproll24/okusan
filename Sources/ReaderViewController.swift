@@ -36,7 +36,6 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
         title = book.title
         navigationItem.rightBarButtonItem =
             UIBarButtonItem(title: "Aa", style: .plain, target: self, action: #selector(openSettings))
@@ -56,26 +55,21 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         view.addGestureRecognizer(pan)
 
         hintLabel.text = "Dokun: başlat / durdur   •   Sürükle: kelimeyi istediğin yere taşı"
-        hintLabel.textColor = UIColor(white: 0.45, alpha: 1)
         hintLabel.textAlignment = .center
         hintLabel.font = UIFont.systemFont(ofSize: 13)
         hintLabel.numberOfLines = 0
 
-        progressLabel.textColor = UIColor(white: 0.6, alpha: 1)
         progressLabel.textAlignment = .center
         progressLabel.font = UIFont.systemFont(ofSize: 14)
 
         progress.minimumValue = 0
         progress.maximumValue = Float(max(engine.words.count - 1, 1))
-        progress.tintColor = Theme.accent
         progress.addTarget(self, action: #selector(progressChanged), for: .valueChanged)
 
         wpmSlider.minimumValue = 100
         wpmSlider.maximumValue = 1000
-        wpmSlider.tintColor = Theme.accent
         wpmSlider.value = Float(Store.wpm)
         wpmSlider.addTarget(self, action: #selector(wpmChanged), for: .valueChanged)
-        wpmLabel.textColor = .white
         wpmLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .regular)
         wpmLabel.widthAnchor.constraint(equalToConstant: 90).isActive = true
 
@@ -84,10 +78,8 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         playButton.setTitle("▶︎", for: .normal)
         for b in [backButton, fwdButton, playButton] {
             b.titleLabel?.font = UIFont.systemFont(ofSize: 32, weight: .medium)
-            b.tintColor = .white
             b.heightAnchor.constraint(equalToConstant: 64).isActive = true
         }
-        playButton.tintColor = Theme.accent
         backButton.addTarget(self, action: #selector(skipBack), for: .touchUpInside)
         fwdButton.addTarget(self, action: #selector(skipForward), for: .touchUpInside)
         playButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
@@ -121,6 +113,8 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
 
         engine.wpm = Store.wpm
         updateWPMLabel()
+        applyTheme()
+
         engine.onWord = { [weak self] word, i in
             guard let self = self else { return }
             self.wordView.show(word)
@@ -138,6 +132,7 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         UIApplication.shared.isIdleTimerDisabled = true
+        applyNavTheme()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -154,6 +149,31 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         UIApplication.shared.isIdleTimerDisabled = false
         engine.pause()
         applyPlayState(animated: false)
+        // Diğer ekranlar için çubuğu varsayılan koyu görünüme döndür
+        if let nav = navigationController { Theme.style(nav) }
+    }
+
+    // MARK: - Tema
+
+    private func applyNavTheme() {
+        guard let nav = navigationController else { return }
+        Theme.style(nav, bg: ReadingTheme.background, fg: ReadingTheme.baseText,
+                    tint: ReadingTheme.tint, light: ReadingTheme.isLight)
+    }
+
+    private func applyTheme() {
+        view.backgroundColor = ReadingTheme.background
+        hintLabel.textColor = ReadingTheme.dim
+        progressLabel.textColor = ReadingTheme.dim
+        wpmLabel.textColor = ReadingTheme.baseText
+        backButton.tintColor = ReadingTheme.baseText
+        fwdButton.tintColor = ReadingTheme.baseText
+        playButton.tintColor = ReadingTheme.tint
+        for s in [progress, wpmSlider] {
+            s.minimumTrackTintColor = ReadingTheme.tint
+            s.maximumTrackTintColor = ReadingTheme.baseText.withAlphaComponent(0.25)
+            s.thumbTintColor = ReadingTheme.baseText
+        }
     }
 
     // MARK: - Durum
@@ -200,6 +220,7 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         offsetY = CGFloat(Store.offsetY)
         wordView.xOffset = offsetX
         wordCenterY.constant = baseY + offsetY
+        applyTheme()
         wordView.refresh()
     }
 
