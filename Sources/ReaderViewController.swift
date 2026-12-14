@@ -1,8 +1,10 @@
 import UIKit
 
-final class ReaderViewController: UIViewController {
+final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate {
     private let engine: RSVPEngine
     private let wordView = WordView()
+    private let controls = UIStackView()
+    private let hintLabel = UILabel()
     private let progress = UISlider()
     private let progressLabel = UILabel()
     private let wpmSlider = UISlider()
@@ -11,6 +13,8 @@ final class ReaderViewController: UIViewController {
     private let backButton = UIButton(type: .system)
     private let fwdButton = UIButton(type: .system)
     private let accent = UIColor(red: 1, green: 0.27, blue: 0.27, alpha: 1)
+    private var offset: CGFloat = CGFloat(Store.offset)
+    private var statusHidden = false
 
     init(text: String) {
         engine = RSVPEngine(text: text)
@@ -18,13 +22,33 @@ final class ReaderViewController: UIViewController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
+    override var prefersStatusBarHidden: Bool { return statusHidden }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { return .fade }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        title = Store.title.isEmpty ? "Okuma" : Store.title
+        // Çubuk gizlenince/gösterilince kelime yerinden oynamasın
+        edgesForExtendedLayout = .all
+        extendedLayoutIncludesOpaqueBars = true
 
         wordView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(wordView)
-        wordView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggle)))
+        wordView.xOffset = offset
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(toggle))
+        tap.delegate = self
+        view.addGestureRecognizer(tap)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+        pan.delegate = self
+        view.addGestureRecognizer(pan)
+
+        hintLabel.text = "Dokun: başlat / durdur   •   Sürükle: kelimeyi kaydır"
+        hintLabel.textColor = UIColor(white: 0.45, alpha: 1)
+        hintLabel.textAlignment = .center
+        hintLabel.font = UIFont.systemFont(ofSize: 13)
+        hintLabel.numberOfLines = 0
 
         progressLabel.textColor = UIColor(white: 0.6, alpha: 1)
         progressLabel.textAlignment = .center
@@ -42,7 +66,6 @@ final class ReaderViewController: UIViewController {
         wpmSlider.addTarget(self, action: #selector(wpmChanged), for: .valueChanged)
         wpmLabel.textColor = .white
         wpmLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .regular)
-        wpmLabel.setContentHuggingPriority(.required, for: .horizontal)
         wpmLabel.widthAnchor.constraint(equalToConstant: 90).isActive = true
 
         backButton.setTitle("−10", for: .normal)
@@ -65,21 +88,23 @@ final class ReaderViewController: UIViewController {
         buttonRow.axis = .horizontal
         buttonRow.distribution = .fillEqually
 
-        let stack = UIStackView(arrangedSubviews: [progressLabel, progress, wpmRow, buttonRow])
-        stack.axis = .vertical
-        stack.spacing = 20
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        for v in [hintLabel, progressLabel, progress, wpmRow, buttonRow] as [UIView] {
+            controls.addArrangedSubview(v)
+        }
+        controls.axis = .vertical
+        controls.spacing = 20
+        controls.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(controls)
 
         let g = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            wordView.leadingAnchor.constraint(equalTo: g.leadingAnchor),
-            wordView.trailingAnchor.constraint(equalTo: g.trailingAnchor),
+            wordView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            wordView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             wordView.heightAnchor.constraint(equalToConstant: 140),
-            wordView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -60),
-            stack.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -24),
-            stack.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -20)
+            wordView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
+            controls.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 24),
+            controls.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -24),
+            controls.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -20)
         ])
 
         engine.wpm = Store.wpm
@@ -92,16 +117,11 @@ final class ReaderViewController: UIViewController {
         }
         engine.onFinish = { [weak self] in
             Store.index = 0
-            self?.updatePlayButton()
+            self?.applyPlayState(animated: true)
         }
 
         NotificationCenter.default.addObserver(self, selector: #selector(appResigned),
                                                name: UIApplication.willResignActiveNotification, object: nil)
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        engine.seek(to: Store.index)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -109,25 +129,69 @@ final class ReaderViewController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        engine.seek(to: Store.index)
+        applyPlayState(animated: false)
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         UIApplication.shared.isIdleTimerDisabled = false
         engine.pause()
-        updatePlayButton()
         Store.index = engine.index
+        applyPlayState(animated: false)
+    }
+
+    // MARK: - Durum
+
+    private func applyPlayState(animated: Bool) {
+        let playing = engine.isPlaying
+        playButton.setTitle(playing ? "❚❚" : "▶︎", for: .normal)
+        controls.isUserInteractionEnabled = !playing
+        navigationController?.setNavigationBarHidden(playing, animated: animated)
+        statusHidden = playing
+        UIView.animate(withDuration: animated ? 0.25 : 0) {
+            self.controls.alpha = playing ? 0 : 1
+            self.setNeedsStatusBarAppearanceUpdate()
+        }
+        if !playing { Store.index = engine.index }
     }
 
     @objc private func appResigned() {
         engine.pause()
-        updatePlayButton()
-        Store.index = engine.index
+        applyPlayState(animated: false)
     }
 
     @objc private func toggle() {
         engine.toggle()
-        updatePlayButton()
-        if !engine.isPlaying { Store.index = engine.index }
+        applyPlayState(animated: true)
     }
+
+    // MARK: - Jestler
+
+    @objc private func panned(_ g: UIPanGestureRecognizer) {
+        let t = g.translation(in: view)
+        g.setTranslation(.zero, in: view)
+        let limit = view.bounds.width / 2 - 60
+        offset = max(-limit, min(limit, offset + t.x))
+        wordView.xOffset = offset
+        if g.state == .ended || g.state == .cancelled {
+            Store.offset = Double(offset)
+        }
+    }
+
+    // Slider/buton üzerindeki dokunuşları jestler almasın
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var v: UIView? = touch.view
+        while let x = v {
+            if x is UIControl { return false }
+            v = x.superview
+        }
+        return true
+    }
+
+    // MARK: - Kontroller
 
     @objc private func skipBack() { engine.seek(to: engine.index - 10) }
     @objc private func skipForward() { engine.seek(to: engine.index + 10) }
@@ -145,9 +209,5 @@ final class ReaderViewController: UIViewController {
 
     private func updateWPMLabel() {
         wpmLabel.text = "\(engine.wpm) wpm"
-    }
-
-    private func updatePlayButton() {
-        playButton.setTitle(engine.isPlaying ? "❚❚" : "▶︎", for: .normal)
     }
 }
