@@ -1,7 +1,7 @@
 import Foundation
 
 final class RSVPEngine {
-    private(set) var words: [String] = []
+    let words: [String]
     private(set) var index = 0
     private(set) var isPlaying = false
     var wpm = 300
@@ -11,8 +11,8 @@ final class RSVPEngine {
 
     private var timer: Timer?
 
-    init(text: String) {
-        words = text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+    init(words: [String]) {
+        self.words = words
     }
 
     func seek(to i: Int) {

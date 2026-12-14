@@ -6,15 +6,18 @@ final class WordView: UIView {
     private let rightLabel = UILabel()
     private var centerXConstraint: NSLayoutConstraint!
     private var current = ""
-    private let accent = UIColor(red: 1, green: 0.27, blue: 0.27, alpha: 1)
+    private var lastWidth: CGFloat = 0
 
-    var baseSize: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 72 : 48
+    private var baseSize: CGFloat {
+        let b: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 72 : 48
+        return b * CGFloat(Store.sizeScale)
+    }
 
     // Kelimenin yatay kaydırma miktarı (parmakla ayarlanır)
     var xOffset: CGFloat = 0 {
         didSet {
             centerXConstraint.constant = xOffset
-            if !current.isEmpty { show(current) }
+            refresh()
         }
     }
 
@@ -31,10 +34,10 @@ final class WordView: UIView {
         for l in [leftLabel, centerLabel, rightLabel] {
             l.translatesAutoresizingMaskIntoConstraints = false
             l.textColor = .white
-            l.font = UIFont.systemFont(ofSize: baseSize, weight: .medium)
+            l.font = Appearance.font(size: baseSize)
             addSubview(l)
         }
-        centerLabel.textColor = accent
+        centerLabel.textColor = Theme.accent
         leftLabel.textAlignment = .right
 
         centerXConstraint = centerLabel.centerXAnchor.constraint(equalTo: centerXAnchor)
@@ -48,6 +51,14 @@ final class WordView: UIView {
         ])
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.width != lastWidth {
+            lastWidth = bounds.width
+            refresh()
+        }
+    }
+
     static func orpIndex(_ n: Int) -> Int {
         switch n {
         case 0...1: return 0
@@ -59,30 +70,35 @@ final class WordView: UIView {
     }
 
     private func width(_ s: String, _ size: CGFloat) -> CGFloat {
-        let f = UIFont.systemFont(ofSize: size, weight: .medium)
-        return (s as NSString).size(withAttributes: [.font: f]).width
+        return (s as NSString).size(withAttributes: [.font: Appearance.font(size: size)]).width
+    }
+
+    /// Yazı tipi / boyut ayarı değişince aynı kelimeyi yeniden çiz
+    func refresh() {
+        if !current.isEmpty { show(current) }
     }
 
     func show(_ word: String) {
         current = word
         let chars = Array(word)
         guard !chars.isEmpty else { return }
+        let base = baseSize
         let o = min(WordView.orpIndex(chars.count), chars.count - 1)
         let l = String(chars[0..<o])
         let c = String(chars[o])
         let r = String(chars[(o + 1)...])
 
-        var size = baseSize
+        var size = base
         if bounds.width > 0 {
-            let wc = width(c, baseSize) / 2
+            let wc = width(c, base) / 2
             let leftSpace = bounds.width / 2 + xOffset - 12
             let rightSpace = bounds.width / 2 - xOffset - 12
-            let needL = width(l, baseSize) + wc
-            let needR = width(r, baseSize) + wc
+            let needL = width(l, base) + wc
+            let needR = width(r, base) + wc
             let scale = min(1, leftSpace / needL, rightSpace / needR)
-            size = max(baseSize * scale, 14)
+            size = max(base * scale, 14)
         }
-        let font = UIFont.systemFont(ofSize: size, weight: .medium)
+        let font = Appearance.font(size: size)
         leftLabel.font = font
         centerLabel.font = font
         rightLabel.font = font

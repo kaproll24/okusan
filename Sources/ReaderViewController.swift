@@ -1,8 +1,14 @@
 import UIKit
 
 final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate {
+    private let book: Book
     private let engine: RSVPEngine
+    private let startIndex: Int
+    private var didSeek = false
+
     private let wordView = WordView()
+    private var wordCenterY: NSLayoutConstraint!
+    private let baseY: CGFloat = -40
     private let controls = UIStackView()
     private let hintLabel = UILabel()
     private let progress = UISlider()
@@ -12,12 +18,15 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
     private let playButton = UIButton(type: .system)
     private let backButton = UIButton(type: .system)
     private let fwdButton = UIButton(type: .system)
-    private let accent = UIColor(red: 1, green: 0.27, blue: 0.27, alpha: 1)
-    private var offset: CGFloat = CGFloat(Store.offset)
+
+    private var offsetX: CGFloat = CGFloat(Store.offset)
+    private var offsetY: CGFloat = CGFloat(Store.offsetY)
     private var statusHidden = false
 
-    init(text: String) {
-        engine = RSVPEngine(text: text)
+    init(book: Book, words: [String], start: Int) {
+        self.book = book
+        self.startIndex = start
+        engine = RSVPEngine(words: words)
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
@@ -28,14 +37,16 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        title = Store.title.isEmpty ? "Okuma" : Store.title
+        title = book.title
+        navigationItem.rightBarButtonItem =
+            UIBarButtonItem(title: "Aa", style: .plain, target: self, action: #selector(openSettings))
         // Çubuk gizlenince/gösterilince kelime yerinden oynamasın
         edgesForExtendedLayout = .all
         extendedLayoutIncludesOpaqueBars = true
 
         wordView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(wordView)
-        wordView.xOffset = offset
+        wordView.xOffset = offsetX
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(toggle))
         tap.delegate = self
@@ -44,7 +55,7 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         pan.delegate = self
         view.addGestureRecognizer(pan)
 
-        hintLabel.text = "Dokun: başlat / durdur   •   Sürükle: kelimeyi kaydır"
+        hintLabel.text = "Dokun: başlat / durdur   •   Sürükle: kelimeyi istediğin yere taşı"
         hintLabel.textColor = UIColor(white: 0.45, alpha: 1)
         hintLabel.textAlignment = .center
         hintLabel.font = UIFont.systemFont(ofSize: 13)
@@ -56,12 +67,12 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
 
         progress.minimumValue = 0
         progress.maximumValue = Float(max(engine.words.count - 1, 1))
-        progress.tintColor = accent
+        progress.tintColor = Theme.accent
         progress.addTarget(self, action: #selector(progressChanged), for: .valueChanged)
 
         wpmSlider.minimumValue = 100
         wpmSlider.maximumValue = 1000
-        wpmSlider.tintColor = accent
+        wpmSlider.tintColor = Theme.accent
         wpmSlider.value = Float(Store.wpm)
         wpmSlider.addTarget(self, action: #selector(wpmChanged), for: .valueChanged)
         wpmLabel.textColor = .white
@@ -76,7 +87,7 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
             b.tintColor = .white
             b.heightAnchor.constraint(equalToConstant: 64).isActive = true
         }
-        playButton.tintColor = accent
+        playButton.tintColor = Theme.accent
         backButton.addTarget(self, action: #selector(skipBack), for: .touchUpInside)
         fwdButton.addTarget(self, action: #selector(skipForward), for: .touchUpInside)
         playButton.addTarget(self, action: #selector(toggle), for: .touchUpInside)
@@ -96,12 +107,13 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         controls.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(controls)
 
+        wordCenterY = wordView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: baseY + offsetY)
         let g = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             wordView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             wordView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            wordView.heightAnchor.constraint(equalToConstant: 140),
-            wordView.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
+            wordView.heightAnchor.constraint(equalToConstant: 200),
+            wordCenterY,
             controls.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 24),
             controls.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -24),
             controls.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -20)
@@ -116,7 +128,6 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
             self.progressLabel.text = "\(i + 1) / \(self.engine.words.count)"
         }
         engine.onFinish = { [weak self] in
-            Store.index = 0
             self?.applyPlayState(animated: true)
         }
 
@@ -131,7 +142,10 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        engine.seek(to: Store.index)
+        if !didSeek {
+            didSeek = true
+            engine.seek(to: startIndex)
+        }
         applyPlayState(animated: false)
     }
 
@@ -139,11 +153,14 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         super.viewWillDisappear(animated)
         UIApplication.shared.isIdleTimerDisabled = false
         engine.pause()
-        Store.index = engine.index
         applyPlayState(animated: false)
     }
 
     // MARK: - Durum
+
+    private func saveProgress() {
+        Library.shared.setProgress(id: book.id, index: engine.index)
+    }
 
     private func applyPlayState(animated: Bool) {
         let playing = engine.isPlaying
@@ -155,7 +172,7 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
             self.controls.alpha = playing ? 0 : 1
             self.setNeedsStatusBarAppearanceUpdate()
         }
-        if !playing { Store.index = engine.index }
+        if !playing { saveProgress() }
     }
 
     @objc private func appResigned() {
@@ -168,16 +185,38 @@ final class ReaderViewController: UIViewController, UIGestureRecognizerDelegate 
         applyPlayState(animated: true)
     }
 
+    // MARK: - Görünüm ayarları
+
+    @objc private func openSettings() {
+        let s = SettingsViewController()
+        s.onChange = { [weak self] in self?.reloadAppearance() }
+        let nav = UINavigationController(rootViewController: s)
+        Theme.style(nav)
+        present(nav, animated: true)
+    }
+
+    private func reloadAppearance() {
+        offsetX = CGFloat(Store.offset)
+        offsetY = CGFloat(Store.offsetY)
+        wordView.xOffset = offsetX
+        wordCenterY.constant = baseY + offsetY
+        wordView.refresh()
+    }
+
     // MARK: - Jestler
 
     @objc private func panned(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: view)
         g.setTranslation(.zero, in: view)
-        let limit = view.bounds.width / 2 - 60
-        offset = max(-limit, min(limit, offset + t.x))
-        wordView.xOffset = offset
+        let limitX = max(view.bounds.width / 2 - 60, 0)
+        let limitY = max(view.bounds.height / 2 - 100, 0)
+        offsetX = max(-limitX, min(limitX, offsetX + t.x))
+        offsetY = max(-limitY, min(limitY, offsetY + t.y))
+        wordView.xOffset = offsetX
+        wordCenterY.constant = baseY + offsetY
         if g.state == .ended || g.state == .cancelled {
-            Store.offset = Double(offset)
+            Store.offset = Double(offsetX)
+            Store.offsetY = Double(offsetY)
         }
     }
 
