@@ -12,6 +12,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private let webView: WKWebView
+    private let bottomBar = UIToolbar()   // bu ekranın KENDİ alt çubuğu (ortak çubuk değil)
     private let progressBar = UIProgressView(progressViewStyle: .bar)
     private let addressField = UITextField()
     private var addressWidth: NSLayoutConstraint!
@@ -88,14 +89,21 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
 
+        bottomBar.translatesAutoresizingMaskIntoConstraints = false
+        Theme.styleToolbar(bottomBar)
+        view.addSubview(bottomBar)
+
         let g = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
+            bottomBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bottomBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomBar.bottomAnchor.constraint(equalTo: g.bottomAnchor),
             webView.topAnchor.constraint(equalTo: g.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: g.bottomAnchor),
+            webView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
             webView.leadingAnchor.constraint(equalTo: g.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: g.trailingAnchor),
             startTable.topAnchor.constraint(equalTo: g.topAnchor),
-            startTable.bottomAnchor.constraint(equalTo: g.bottomAnchor),
+            startTable.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
             startTable.leadingAnchor.constraint(equalTo: g.leadingAnchor),
             startTable.trailingAnchor.constraint(equalTo: g.trailingAnchor),
             progressBar.topAnchor.constraint(equalTo: g.topAnchor),
@@ -113,14 +121,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        navigationController?.setToolbarHidden(false, animated: animated)
         reloadStart()
         updateToolbar()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        navigationController?.setToolbarHidden(true, animated: animated)
     }
 
     override func viewDidLayoutSubviews() {
@@ -178,7 +180,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         reloadItem = toolbarButton("↻", size: 26, action: #selector(reloadTapped))
         starItem = toolbarButton("☆", size: 26, action: #selector(pageMenuTapped))
         listItem = toolbarButton("☰", size: 24, action: #selector(listsTapped))
-        toolbarItems = [backItem, flex(), forwardItem, flex(), homeItem, flex(),
+        bottomBar.items = [backItem, flex(), forwardItem, flex(), homeItem, flex(),
                         reloadItem, flex(), starItem, flex(), listItem]
     }
 

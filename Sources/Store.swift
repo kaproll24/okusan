@@ -61,6 +61,28 @@ enum Theme {
     }
 }
 
+extension Theme {
+    /// Ekranların kendi içinde taşıdığı alt araç çubuğunu koyu temaya uydurur
+    static func styleToolbar(_ tb: UIToolbar, bg: UIColor = .black,
+                             tint: UIColor = Theme.accent, light: Bool = false) {
+        tb.barStyle = light ? .default : .black
+        tb.isTranslucent = false
+        tb.barTintColor = bg
+        tb.tintColor = tint
+        if #available(iOS 13.0, *) {
+            let a = UIToolbarAppearance()
+            a.configureWithOpaqueBackground()
+            a.backgroundColor = bg
+            tb.standardAppearance = a
+            tb.compactAppearance = a
+            if #available(iOS 15.0, *) {
+                tb.scrollEdgeAppearance = a
+                tb.compactScrollEdgeAppearance = a
+            }
+        }
+    }
+}
+
 /// Okuma ekranının renkleri (tema, yazı opaklığı, vurgu harfi)
 enum ReadingTheme {
     struct Preset {

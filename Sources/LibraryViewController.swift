@@ -2,6 +2,7 @@ import UIKit
 
 final class LibraryViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIDocumentPickerDelegate {
     private let table = UITableView(frame: .zero, style: .plain)
+    private let bottomBar = UIToolbar()   // bu ekranın KENDİ alt çubuğu (ortak çubuk değil)
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
     private let emptyLabel = UILabel()
     private var items: [Book] = []
@@ -21,7 +22,10 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         for it in barItems {
             it.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)], for: .normal)
         }
-        toolbarItems = [
+        bottomBar.translatesAutoresizingMaskIntoConstraints = false
+        Theme.styleToolbar(bottomBar)
+        view.addSubview(bottomBar)
+        bottomBar.items = [
             barItems[0],
             UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
             barItems[1],
@@ -52,7 +56,10 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         let g = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             table.topAnchor.constraint(equalTo: g.topAnchor),
-            table.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            table.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
+            bottomBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bottomBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomBar.bottomAnchor.constraint(equalTo: g.bottomAnchor),
             table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             emptyLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -66,13 +73,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        navigationController?.setToolbarHidden(false, animated: animated)
         reload()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        navigationController?.setToolbarHidden(true, animated: animated)
     }
 
     private func reload() {
