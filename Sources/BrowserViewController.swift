@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import Security
 
 /// Uygulama içi tarayıcı: gezinme, yer imi/favori/okuma listesi ve sayfadan hızlı okuma
 final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUIDelegate,
@@ -26,6 +27,16 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var currentIsPDF = false
     private var desktopMode = false
     private let initialURL: String?
+
+    // Sertifikası cihazda doğrulanamayan sitelere kullanıcı onayıyla bağlanma
+    private struct TrustRequest {
+        let host: String
+        let trust: SecTrust
+        let handler: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    }
+    private var trustedHosts: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "trustedHosts") ?? [])
+    private var trustQueue: [TrustRequest] = []
+    private var trustAlertShowing = false
 
     private var backItem: UIBarButtonItem!
     private var forwardItem: UIBarButtonItem!
@@ -366,6 +377,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             self.webView.customUserAgent = self.desktopMode ? self.desktopUA : nil
             self.webView.reload()
         })
+        if !trustedHosts.isEmpty {
+            sheet.addAction(UIAlertAction(title: "Güvenlik istisnalarını sıfırla", style: .destructive) { [weak self] _ in
+                self?.trustedHosts.removeAll()
+                UserDefaults.standard.removeObject(forKey: "trustedHosts")
+            })
+        }
         sheet.addAction(UIAlertAction(title: "Vazgeç", style: .cancel))
         sheet.popoverPresentationController?.barButtonItem = starItem
         present(sheet, animated: true)
@@ -565,7 +582,92 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
         if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return }
         pendingAutoRead = false
-        showAlert("Sayfa açılamadı", ns.localizedDescription)
+
+        let sslCodes = [NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted,
+                        NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateHasUnknownRoot,
+                        NSURLErrorServerCertificateNotYetValid, NSURLErrorClientCertificateRejected,
+                        NSURLErrorClientCertificateRequired]
+        let isSSL = ns.domain == NSURLErrorDomain && sslCodes.contains(ns.code)
+
+        var detail = "Hata kodu: \(ns.code)"
+        let underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+        if let n = ns.userInfo["_kCFStreamErrorCodeKey"] ?? underlying?.userInfo["_kCFStreamErrorCodeKey"] {
+            detail += " (\(n))"
+        }
+
+        var message = ns.localizedDescription + "\n\n"
+        if isSSL {
+            message += "Olası nedenler:\n"
+                + "• Cihazın tarih/saati yanlış olabilir.\n"
+                + "• Bu iOS sürümü, sitenin güncel güvenlik ayarlarını desteklemiyor olabilir.\n"
+                + "• İnternet sağlayıcısı siteyi engelliyor olabilir (tableti Wi‑Fi’de, telefonu mobil veride denersen fark ortaya çıkar).\n\n"
+        }
+        message += detail
+
+        let failing = (ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
+        let a = UIAlertController(title: "Sayfa açılamadı", message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Tamam", style: .cancel))
+        if let u = failing {
+            a.addAction(UIAlertAction(title: "Yeniden dene", style: .default) { [weak self] _ in
+                self?.load(u.absoluteString)
+            })
+            a.addAction(UIAlertAction(title: "Safari’de aç", style: .default) { _ in
+                UIApplication.shared.open(u, options: [:], completionHandler: nil)
+            })
+        }
+        present(a, animated: true)
+    }
+
+    // MARK: - Sertifika doğrulama
+
+    /// Sistem doğrulaması başarısız olursa kullanıcıya sorar (eski iOS'ta yeni kök sertifikalar eksik olabilir).
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let ps = challenge.protectionSpace
+        guard ps.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = ps.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        var evalError: CFError?
+        if SecTrustEvaluateWithError(trust, &evalError) {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        if trustedHosts.contains(ps.host) {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+            return
+        }
+        trustQueue.append(TrustRequest(host: ps.host, trust: trust, handler: completionHandler))
+        processTrustQueue()
+    }
+
+    private func processTrustQueue() {
+        guard !trustAlertShowing, !trustQueue.isEmpty else { return }
+        let req = trustQueue.removeFirst()
+        if trustedHosts.contains(req.host) {
+            req.handler(.useCredential, URLCredential(trust: req.trust))
+            processTrustQueue()
+            return
+        }
+        trustAlertShowing = true
+        let a = UIAlertController(
+            title: "Sertifika doğrulanamadı",
+            message: "“\(req.host)” sitesinin sertifikası bu cihazda doğrulanamadı. Eski iOS sürümlerinde yeni kök sertifikalar eksik olabilir; ama bu, sahte bir sitenin belirtisi de olabilir.\n\nYine de bağlanılsın mı? Bu sitede şifre ya da kart bilgisi girmemeni öneririm.",
+            preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Vazgeç", style: .cancel) { [weak self] _ in
+            req.handler(.cancelAuthenticationChallenge, nil)
+            self?.trustAlertShowing = false
+            self?.processTrustQueue()
+        })
+        a.addAction(UIAlertAction(title: "Yine de bağlan", style: .destructive) { [weak self] _ in
+            guard let self = self else { return }
+            self.trustedHosts.insert(req.host)
+            UserDefaults.standard.set(Array(self.trustedHosts), forKey: "trustedHosts")
+            req.handler(.useCredential, URLCredential(trust: req.trust))
+            self.trustAlertShowing = false
+            self.processTrustQueue()
+        })
+        present(a, animated: true)
     }
 
     // MARK: - WKUIDelegate
