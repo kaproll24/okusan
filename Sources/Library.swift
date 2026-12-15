@@ -7,6 +7,7 @@ struct Book: Codable {
     var added: Date
     var opened: Date
     var lastIndex: Int
+    var url: String? = nil          // web sayfasından geldiyse adresi
 
     var progress: Double {
         return wordCount > 1 ? Double(lastIndex) / Double(wordCount - 1) : 0
@@ -51,11 +52,11 @@ final class Library {
     }
 
     @discardableResult
-    func add(title: String, text: String, wordCount: Int) -> Book {
+    func add(title: String, text: String, wordCount: Int, url: String? = nil) -> Book {
         let id = UUID().uuidString
         try? text.write(to: textURL(id), atomically: true, encoding: .utf8)
         let now = Date()
-        let b = Book(id: id, title: title, wordCount: wordCount, added: now, opened: now, lastIndex: 0)
+        let b = Book(id: id, title: title, wordCount: wordCount, added: now, opened: now, lastIndex: 0, url: url)
         books.insert(b, at: 0)
         save()
         return b
@@ -68,6 +69,11 @@ final class Library {
 
     func book(id: String) -> Book? {
         return books.first(where: { $0.id == id })
+    }
+
+    /// Aynı web adresinden daha önce eklenmiş kitap (kelime sayısı aynıysa ilerleme korunur)
+    func book(forURL url: String, wordCount: Int) -> Book? {
+        return books.first(where: { $0.url == url && $0.wordCount == wordCount })
     }
 
     func setProgress(id: String, index: Int) {

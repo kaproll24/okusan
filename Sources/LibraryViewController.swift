@@ -13,9 +13,20 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         navigationItem.backBarButtonItem = UIBarButtonItem(title: "Geri", style: .plain, target: nil, action: nil)
         navigationItem.leftBarButtonItem =
             UIBarButtonItem(title: "Aa", style: .plain, target: self, action: #selector(openSettings))
-        navigationItem.rightBarButtonItems = [
+        let barItems = [
             UIBarButtonItem(title: "Dosya", style: .plain, target: self, action: #selector(addFile)),
-            UIBarButtonItem(title: "Metin", style: .plain, target: self, action: #selector(addText))
+            UIBarButtonItem(title: "Metin", style: .plain, target: self, action: #selector(addText)),
+            UIBarButtonItem(title: "Web", style: .plain, target: self, action: #selector(addWeb))
+        ]
+        for it in barItems {
+            it.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 18, weight: .semibold)], for: .normal)
+        }
+        toolbarItems = [
+            barItems[0],
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            barItems[1],
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            barItems[2]
         ]
 
         table.translatesAutoresizingMaskIntoConstraints = false
@@ -27,7 +38,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         view.addSubview(table)
 
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        emptyLabel.text = "Kütüphane boş.\nSağ üstten “Dosya” ile PDF, EPUB, DOCX, DOC, TXT ekle\nya da “Metin” ile yapıştır."
+        emptyLabel.text = "Kütüphane boş.\nAşağıdan “Dosya” ile PDF, EPUB, DOCX, DOC, TXT ekle,\n“Metin” ile yapıştır ya da “Web” ile internetten oku."
         emptyLabel.textColor = UIColor(white: 0.5, alpha: 1)
         emptyLabel.textAlignment = .center
         emptyLabel.numberOfLines = 0
@@ -55,7 +66,13 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        navigationController?.setToolbarHidden(false, animated: animated)
         reload()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        navigationController?.setToolbarHidden(true, animated: animated)
     }
 
     private func reload() {
@@ -74,6 +91,10 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     @objc private func addText() {
         navigationController?.pushViewController(InputViewController(), animated: true)
+    }
+
+    @objc private func addWeb() {
+        navigationController?.pushViewController(BrowserViewController(), animated: true)
     }
 
     @objc private func addFile() {
@@ -170,7 +191,11 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         let pct = Int((b.progress * 100).rounded())
         let remainMin = max(b.wordCount - b.lastIndex, 0) / max(Store.wpm, 1)
         let remain = remainMin >= 60 ? "\(remainMin / 60) sa \(remainMin % 60) dk" : "\(remainMin) dk"
-        cell.detailTextLabel?.text = "\(b.wordCount) kelime  •  %\(pct) okundu  •  kalan ≈ \(remain)"
+        var detail = "\(b.wordCount) kelime  •  %\(pct) okundu  •  kalan ≈ \(remain)"
+        if let u = b.url, let host = URL(string: u)?.host {
+            detail = host.replacingOccurrences(of: "www.", with: "") + "  •  " + detail
+        }
+        cell.detailTextLabel?.text = detail
         cell.detailTextLabel?.textColor = UIColor(white: 0.55, alpha: 1)
         cell.detailTextLabel?.font = UIFont.systemFont(ofSize: 13)
         return cell

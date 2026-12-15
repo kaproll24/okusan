@@ -42,6 +42,22 @@ enum Theme {
             bar.standardAppearance = a
             bar.scrollEdgeAppearance = a
         }
+
+        // Alt araç çubuğu (kütüphane ve tarayıcıda kullanılır)
+        let tb: UIToolbar = nav.toolbar
+        tb.barStyle = light ? .default : .black
+        tb.isTranslucent = false
+        tb.barTintColor = bg
+        tb.tintColor = tint
+        if #available(iOS 13.0, *) {
+            let ta = UIToolbarAppearance()
+            ta.configureWithOpaqueBackground()
+            ta.backgroundColor = bg
+            tb.standardAppearance = ta
+            if #available(iOS 15.0, *) {
+                tb.scrollEdgeAppearance = ta
+            }
+        }
     }
 }
 
