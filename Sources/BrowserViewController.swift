@@ -594,6 +594,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if let n = ns.userInfo["_kCFStreamErrorCodeKey"] ?? underlying?.userInfo["_kCFStreamErrorCodeKey"] {
             detail += " (\(n))"
         }
+        let atsInfo = Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any]
+        let atsOff = (atsInfo?["NSAllowsArbitraryLoads"] as? Bool) == true
+        detail += "\nATS istisnası: " + (atsOff ? "var" : "YOK")
 
         var message = ns.localizedDescription + "\n\n"
         if isSSL {
