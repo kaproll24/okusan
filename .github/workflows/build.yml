@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Xcode sec
@@ -21,6 +22,13 @@ jobs:
         run: brew install xcodegen
       - name: Proje uret
         run: xcodegen generate
+      - name: ATS istisnasi ekle
+        run: |
+          /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" Info.plist
+          echo "--- Info.plist ATS ---"
+          /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity" Info.plist
       - name: Derle
         run: |
           xcodebuild -project HizliOku.xcodeproj -scheme HizliOku \
